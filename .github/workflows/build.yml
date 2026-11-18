@@ -1,3 +1,4 @@
+
 name: Build StardewFPS
 
 on:
@@ -22,6 +23,9 @@ jobs:
         with:
           dotnet-version: 6.0.x
 
+      - name: Add Stardew Valley Reference Assemblies
+        uses: Pathoschild/SMAPI-ModBuildWorkflow/add-reference-assemblies@v1
+
       - name: Restore dependencies
         run: dotnet restore StardewFPS.vbproj
 
@@ -34,3 +38,4 @@ jobs:
           name: StardewFPS-Cutscene60
           path: bin/Release/
           if-no-files-found: error
+          
