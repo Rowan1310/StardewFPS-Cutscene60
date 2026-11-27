@@ -1,5 +1,6 @@
 
-Imports System.Globalization
+Imports System
+Imports System.Reflection
 Imports StardewModdingAPI
 Imports StardewModdingAPI.Events
 Imports StardewValley
@@ -7,74 +8,34 @@ Imports StardewValley
 Public Class Entry
     Inherits [Mod]
 
-    Private _gameplayTarget As TimeSpan? = Nothing
-    Private _isForced60Fps As Boolean = False
+    Private _nativeTarget As TimeSpan
+    Private _nativeFixedTimeStep As Boolean
+    Private _nativeSettingsCaptured As Boolean = False
 
-    Private Shared ReadOnly Fps60 As TimeSpan =
-        TimeSpan.FromSeconds(1.0R / 60.0R)
+    Private _hasAppliedMode As Boolean = False
+    Private _isNativeMode As Boolean = True
+
+    Private Const GameplayFps As Integer = 30
+
+    Private Shared ReadOnly Fps30 As TimeSpan =
+        TimeSpan.FromSeconds(1.0R / GameplayFps)
+
+    Private Shared ReadOnly FestivalDataField As FieldInfo =
+        GetType(Event).GetField(
+            "festivalData",
+            BindingFlags.Instance Or BindingFlags.NonPublic
+        )
 
     Public Overrides Sub Entry(helper As IModHelper)
-        helper.ConsoleCommands.Add(
-            "fps",
-            "Usage: fps <number>, gameplay FPS. Cutscenes and minigames stay at 60 FPS.",
-            AddressOf SetFPS)
 
         AddHandler helper.Events.GameLoop.UpdateTicked,
             AddressOf OnUpdateTicked
-    End Sub
-
-    Public Sub SetFPS(command As String, args As String())
-        If args Is Nothing OrElse args.Length = 0 Then
-            Me.Monitor.Log(
-                "Usage: fps <number> (example: fps 120).",
-                LogLevel.Warn)
-            Return
-        End If
-
-        Dim requestedFps As Double
-
-        If Not Double.TryParse(
-            args(0),
-            NumberStyles.Float,
-            CultureInfo.InvariantCulture,
-            requestedFps) _
-            OrElse Double.IsNaN(requestedFps) _
-            OrElse Double.IsInfinity(requestedFps) _
-            OrElse requestedFps <= 0 Then
-
-            Me.Monitor.Log(
-                "FPS must be a number greater than 0.",
-                LogLevel.Warn)
-            Return
-        End If
-
-        Dim runner = GameRunner.instance
-
-        If runner Is Nothing Then
-            Me.Monitor.Log(
-                "GameRunner is not ready yet; try again.",
-                LogLevel.Warn)
-            Return
-        End If
-
-        If Not _gameplayTarget.HasValue Then
-            _gameplayTarget = runner.TargetElapsedTime
-        End If
-
-        _gameplayTarget =
-            TimeSpan.FromSeconds(1.0R / requestedFps)
-
-        If Is60FpsModeActive() Then
-            ApplyTarget(runner, Fps60)
-            _isForced60Fps = True
-        Else
-            ApplyTarget(runner, _gameplayTarget.Value)
-            _isForced60Fps = False
-        End If
 
         Me.Monitor.Log(
-            $"Gameplay FPS set to {requestedFps.ToString(CultureInfo.InvariantCulture)}. Cutscenes and minigames are locked to 60 FPS, except fishing.",
-            LogLevel.Info)
+            "StardewFPS-Cutscene60 initialized. Gameplay: 30 FPS.",
+            LogLevel.Info
+        )
+
     End Sub
 
     Private Sub OnUpdateTicked(
@@ -87,53 +48,127 @@ Public Class Entry
             Return
         End If
 
-        If Not _gameplayTarget.HasValue Then
-            _gameplayTarget = runner.TargetElapsedTime
+        ' Simpan pengaturan FPS native sebelum mod mengubahnya.
+        If Not _nativeSettingsCaptured Then
+
+            _nativeTarget = runner.TargetElapsedTime
+            _nativeFixedTimeStep = runner.IsFixedTimeStep
+
+            _nativeSettingsCaptured = True
+
+            Me.Monitor.Log(
+                "Native FPS settings captured.",
+                LogLevel.Trace
+            )
+
         End If
 
-        Dim force60 As Boolean = Is60FpsModeActive()
+        Dim useNative As Boolean = ShouldUseNativeFPS()
 
-        If force60 Then
+        If useNative Then
 
-            If Not _isForced60Fps OrElse
-                runner.TargetElapsedTime <> Fps60 Then
+            If Not _hasAppliedMode OrElse Not _isNativeMode Then
 
-                ApplyTarget(runner, Fps60)
+                ApplyNativeFPS(runner)
+
+                _isNativeMode = True
+                _hasAppliedMode = True
+
+                Me.Monitor.Log(
+                    "Native FPS mode activated.",
+                    LogLevel.Trace
+                )
+
             End If
-
-            _isForced60Fps = True
 
         Else
 
-            If _isForced60Fps Then
-                ApplyTarget(runner, _gameplayTarget.Value)
+            If Not _hasAppliedMode OrElse
+                _isNativeMode OrElse
+                runner.TargetElapsedTime <> Fps30 Then
+
+                Apply30FPS(runner)
+
+                _isNativeMode = False
+                _hasAppliedMode = True
+
+                Me.Monitor.Log(
+                    "Gameplay FPS locked to 30.",
+                    LogLevel.Trace
+                )
+
             End If
 
-            _isForced60Fps = False
-
         End If
+
     End Sub
 
-    Private Shared Function Is60FpsModeActive() As Boolean
+    Private Shared Function ShouldUseNativeFPS() As Boolean
 
-        Dim cutsceneActive As Boolean =
-            Game1.CurrentEvent IsNot Nothing OrElse
-            Game1.eventUp
+        ' Title screen menggunakan native FPS.
+        If Not Context.IsWorldReady Then
+            Return True
+        End If
 
-        Dim minigameActive As Boolean =
-            Game1.currentMinigame IsNot Nothing AndAlso
-            Game1.currentMinigame.GetType().Name <> "FishingGame"
+        ' Festival selalu menggunakan lock 30 FPS.
+        If IsFestivalActive() Then
+            Return False
+        End If
 
-        Return cutsceneActive OrElse minigameActive
+        ' Semua minigame menggunakan native FPS,
+        ' termasuk fishing minigame.
+        If Game1.currentMinigame IsNot Nothing Then
+            Return True
+        End If
+
+        ' Cutscene dan event biasa menggunakan native FPS.
+        If Game1.CurrentEvent IsNot Nothing OrElse
+            Game1.eventUp Then
+
+            Return True
+
+        End If
+
+        ' Gameplay normal menggunakan 30 FPS.
+        Return False
 
     End Function
 
-    Private Shared Sub ApplyTarget(
-        runner As GameRunner,
-        target As TimeSpan)
+    Private Shared Function IsFestivalActive() As Boolean
 
-        runner.TargetElapsedTime = target
+        Dim currentEvent = Game1.CurrentEvent
+
+        If currentEvent Is Nothing Then
+            Return False
+        End If
+
+        ' Festival dikenali melalui data festival
+        ' pada instance Event.
+        If FestivalDataField IsNot Nothing Then
+
+            Return FestivalDataField.GetValue(currentEvent) IsNot Nothing
+
+        End If
+
+        Return False
+
+    End Function
+
+    Private Sub Apply30FPS(runner As GameRunner)
+
+        runner.TargetElapsedTime = Fps30
         runner.IsFixedTimeStep = True
+
+    End Sub
+
+    Private Sub ApplyNativeFPS(runner As GameRunner)
+
+        If Not _nativeSettingsCaptured Then
+            Return
+        End If
+
+        runner.TargetElapsedTime = _nativeTarget
+        runner.IsFixedTimeStep = _nativeFixedTimeStep
 
     End Sub
 
