@@ -20,8 +20,9 @@ Public Class Entry
     Private Shared ReadOnly Fps30 As TimeSpan =
         TimeSpan.FromSeconds(1.0R / GameplayFps)
 
+    ' Festival detection.
     Private Shared ReadOnly FestivalDataField As FieldInfo =
-        GetType(Event).GetField(
+        GetType(StardewValley.Event).GetField(
             "festivalData",
             BindingFlags.Instance Or BindingFlags.NonPublic
         )
@@ -32,7 +33,7 @@ Public Class Entry
             AddressOf OnUpdateTicked
 
         Me.Monitor.Log(
-            "StardewFPS-Cutscene60 initialized. Gameplay: 30 FPS.",
+            "StardewFPS-Cutscene60 initialized.",
             LogLevel.Info
         )
 
@@ -48,7 +49,7 @@ Public Class Entry
             Return
         End If
 
-        ' Simpan pengaturan FPS native sebelum mod mengubahnya.
+        ' Capture native FPS settings.
         If Not _nativeSettingsCaptured Then
 
             _nativeTarget = runner.TargetElapsedTime
@@ -67,7 +68,8 @@ Public Class Entry
 
         If useNative Then
 
-            If Not _hasAppliedMode OrElse Not _isNativeMode Then
+            If Not _hasAppliedMode OrElse
+                Not _isNativeMode Then
 
                 ApplyNativeFPS(runner)
 
@@ -105,23 +107,23 @@ Public Class Entry
 
     Private Shared Function ShouldUseNativeFPS() As Boolean
 
-        ' Title screen menggunakan native FPS.
+        ' Title screen: Native FPS.
         If Not Context.IsWorldReady Then
             Return True
         End If
 
-        ' Festival selalu menggunakan lock 30 FPS.
+        ' Festival: Always 30 FPS.
         If IsFestivalActive() Then
             Return False
         End If
 
-        ' Semua minigame menggunakan native FPS,
-        ' termasuk fishing minigame.
+        ' All minigames: Native FPS.
+        ' Includes fishing minigame.
         If Game1.currentMinigame IsNot Nothing Then
             Return True
         End If
 
-        ' Cutscene dan event biasa menggunakan native FPS.
+        ' Cutscenes and ordinary events: Native FPS.
         If Game1.CurrentEvent IsNot Nothing OrElse
             Game1.eventUp Then
 
@@ -129,7 +131,7 @@ Public Class Entry
 
         End If
 
-        ' Gameplay normal menggunakan 30 FPS.
+        ' Normal gameplay: 30 FPS.
         Return False
 
     End Function
@@ -142,15 +144,20 @@ Public Class Entry
             Return False
         End If
 
-        ' Festival dikenali melalui data festival
-        ' pada instance Event.
-        If FestivalDataField IsNot Nothing Then
-
-            Return FestivalDataField.GetValue(currentEvent) IsNot Nothing
-
+        If FestivalDataField Is Nothing Then
+            Return False
         End If
 
-        Return False
+        Try
+
+            Dim festivalData As Object =
+                FestivalDataField.GetValue(currentEvent)
+
+            Return festivalData IsNot Nothing
+
+        Catch
+            Return False
+        End Try
 
     End Function
 
