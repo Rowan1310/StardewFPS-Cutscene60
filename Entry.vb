@@ -51,6 +51,10 @@ Public Class Entry
 
     End Sub
 
+    ' ==========================================
+    ' GMCM CONFIGURATION
+    ' ==========================================
+
     Private Sub RegisterConfigMenu(helper As IModHelper)
 
         Try
@@ -86,9 +90,7 @@ Public Class Entry
                 1.0F,
                 3.0F,
                 0.1F,
-                Function(value As Single)
-                    value.ToString("0.0") & "x"
-                End Function
+                AddressOf FormatMultiplier
             )
 
             Me.Monitor.Log(
@@ -114,6 +116,12 @@ Public Class Entry
 
     End Sub
 
+    Private Function FormatMultiplier(value As Single) As String
+
+        Return value.ToString("0.0") & "x"
+
+    End Function
+
     Private Sub ResetConfig()
 
         _config = New ModConfig()
@@ -127,6 +135,10 @@ Public Class Entry
         Me.Helper.WriteConfig(_config)
 
     End Sub
+
+    ' ==========================================
+    ' UPDATE TICKED
+    ' ==========================================
 
     Private Sub OnUpdateTicked(
         sender As Object,
@@ -208,8 +220,13 @@ Public Class Entry
 
     End Sub
 
+    ' ==========================================
+    ' FPS MODE DETECTION
+    ' ==========================================
+
     Private Shared Function ShouldUseNativeFPS() As Boolean
 
+        ' Title screen: Native FPS.
         If Not Context.IsWorldReady Then
             Return True
         End If
@@ -232,9 +249,14 @@ Public Class Entry
 
         End If
 
+        ' Normal gameplay: 30 FPS.
         Return False
 
     End Function
+
+    ' ==========================================
+    ' FESTIVAL DETECTION
+    ' ==========================================
 
     Private Shared Function IsFestivalActive() As Boolean
 
@@ -260,6 +282,10 @@ Public Class Entry
         End Try
 
     End Function
+
+    ' ==========================================
+    ' FPS APPLICATION
+    ' ==========================================
 
     Private Sub Apply30FPS(runner As GameRunner)
 
