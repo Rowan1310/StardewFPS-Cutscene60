@@ -15,6 +15,8 @@ Public Class Entry
     Private _hasAppliedMode As Boolean = False
     Private _isNativeMode As Boolean = True
 
+    Private _minigameManager As MinigameAnimationManager
+
     Private Const GameplayFps As Integer = 30
 
     Private Shared ReadOnly Fps30 As TimeSpan =
@@ -28,6 +30,8 @@ Public Class Entry
         )
 
     Public Overrides Sub Entry(helper As IModHelper)
+
+        _minigameManager = New MinigameAnimationManager()
 
         AddHandler helper.Events.GameLoop.UpdateTicked,
             AddressOf OnUpdateTicked
@@ -61,6 +65,20 @@ Public Class Entry
                 "Native FPS settings captured.",
                 LogLevel.Trace
             )
+
+        End If
+
+        ' Minigame manager.
+        If Game1.currentMinigame IsNot Nothing Then
+
+            _minigameManager.Update(
+                Game1.currentMinigame,
+                1.0F
+            )
+
+        Else
+
+            _minigameManager.Reset()
 
         End If
 
@@ -118,7 +136,6 @@ Public Class Entry
         End If
 
         ' All minigames: Native FPS.
-        ' Includes fishing minigame.
         If Game1.currentMinigame IsNot Nothing Then
             Return True
         End If
