@@ -39,7 +39,9 @@ Public Class Entry
 
         _minigameManager = New MinigameAnimationManager()
 
-        RegisterConfigMenu(helper)
+        ' Register GMCM after all mods have initialized.
+        AddHandler helper.Events.GameLoop.GameLaunched,
+            AddressOf OnGameLaunched
 
         AddHandler helper.Events.GameLoop.UpdateTicked,
             AddressOf OnUpdateTicked
@@ -48,6 +50,18 @@ Public Class Entry
             "StardewFPS-Cutscene60 initialized.",
             LogLevel.Info
         )
+
+    End Sub
+
+    ' ==========================================
+    ' GAME LAUNCHED
+    ' ==========================================
+
+    Private Sub OnGameLaunched(
+        sender As Object,
+        e As GameLaunchedEventArgs)
+
+        RegisterConfigMenu(Me.Helper)
 
     End Sub
 
