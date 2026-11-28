@@ -1,0 +1,9 @@
+{
+  "Name": "StardewFPS - Cutscene 60 FPS",
+  "Author": "Lake1059 (modified source patch)",
+  "Version": "1.2.0",
+  "Description": "Locks ordinary cutscenes to 60 FPS and gameplay, minigames, and festivals to 30 FPS. No config file or GMCM required.",
+  "UniqueID": "Lake1059.StardewFPS",
+  "EntryDll": "StardewFPS.dll",
+  "MinimumApiVersion": "4.0.0"
+}
