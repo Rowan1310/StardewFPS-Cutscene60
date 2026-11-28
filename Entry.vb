@@ -16,13 +16,16 @@ Public Class Entry
     Private _isNativeMode As Boolean = True
 
     Private _minigameManager As MinigameAnimationManager
+    Private _config As ModConfig
 
     Private Const GameplayFps As Integer = 30
+
+    Private Const GMCM_ID As String =
+        "spacechase0.GenericModConfigMenu"
 
     Private Shared ReadOnly Fps30 As TimeSpan =
         TimeSpan.FromSeconds(1.0R / GameplayFps)
 
-    ' Festival detection.
     Private Shared ReadOnly FestivalDataField As FieldInfo =
         GetType(StardewValley.Event).GetField(
             "festivalData",
@@ -31,7 +34,12 @@ Public Class Entry
 
     Public Overrides Sub Entry(helper As IModHelper)
 
+        _config = helper.ReadConfig(Of ModConfig)()
+        _config.Normalize()
+
         _minigameManager = New MinigameAnimationManager()
+
+        RegisterConfigMenu(helper)
 
         AddHandler helper.Events.GameLoop.UpdateTicked,
             AddressOf OnUpdateTicked
@@ -40,6 +48,83 @@ Public Class Entry
             "StardewFPS-Cutscene60 initialized.",
             LogLevel.Info
         )
+
+    End Sub
+
+    Private Sub RegisterConfigMenu(helper As IModHelper)
+
+        Try
+
+            Dim api =
+                helper.ModRegistry.GetApi(Of IGenericModConfigMenuApi)(
+                    GMCM_ID
+                )
+
+            If api Is Nothing Then
+
+                Me.Monitor.Log(
+                    "GMCM not installed. Using default configuration.",
+                    LogLevel.Trace
+                )
+
+                Return
+
+            End If
+
+            api.Register(
+                Me.ModManifest,
+                AddressOf ResetConfig,
+                AddressOf SaveConfig
+            )
+
+            api.AddNumberOption(
+                Me.ModManifest,
+                Function() _config.AnimationMultiplier,
+                AddressOf SetAnimationMultiplier,
+                Function() "Visual animation multiplier",
+                Function() "Multiplier for supported visual animations.",
+                1.0F,
+                3.0F,
+                0.1F,
+                Function(value As Single)
+                    value.ToString("0.0") & "x"
+                End Function
+            )
+
+            Me.Monitor.Log(
+                "GMCM configuration registered.",
+                LogLevel.Info
+            )
+
+        Catch ex As Exception
+
+            Me.Monitor.Log(
+                "Unable to register GMCM: " & ex.Message,
+                LogLevel.Warn
+            )
+
+        End Try
+
+    End Sub
+
+    Private Sub SetAnimationMultiplier(value As Single)
+
+        _config.AnimationMultiplier = value
+        _config.Normalize()
+
+    End Sub
+
+    Private Sub ResetConfig()
+
+        _config = New ModConfig()
+        _config.Normalize()
+
+    End Sub
+
+    Private Sub SaveConfig()
+
+        _config.Normalize()
+        Me.Helper.WriteConfig(_config)
 
     End Sub
 
@@ -73,7 +158,7 @@ Public Class Entry
 
             _minigameManager.Update(
                 Game1.currentMinigame,
-                1.0F
+                _config.AnimationMultiplier
             )
 
         Else
@@ -125,7 +210,6 @@ Public Class Entry
 
     Private Shared Function ShouldUseNativeFPS() As Boolean
 
-        ' Title screen: Native FPS.
         If Not Context.IsWorldReady Then
             Return True
         End If
@@ -135,7 +219,7 @@ Public Class Entry
             Return False
         End If
 
-        ' All minigames: Native FPS.
+        ' Minigames: Native FPS.
         If Game1.currentMinigame IsNot Nothing Then
             Return True
         End If
@@ -148,7 +232,6 @@ Public Class Entry
 
         End If
 
-        ' Normal gameplay: 30 FPS.
         Return False
 
     End Function
@@ -197,3 +280,4 @@ Public Class Entry
     End Sub
 
 End Class
+            
